@@ -19,7 +19,7 @@ load_dotenv()
 from database import get_client, is_already_posted, mark_as_posted
 from filter import is_it_job_detail, is_open, split_it_positions
 from image_gen import generate_job_image
-from notifier import notify_error, request_confirmation
+from notifier import notify_error, request_confirmation, send_daily_summary
 from publisher import post_to_facebook
 from scraper import REQUEST_DELAY_SECONDS, get_job_detail, get_job_links
 from writer import write_post
@@ -47,6 +47,7 @@ def main() -> None:
     # ชื่อตำแหน่งจะอยู่ในเนื้อหาของหน้า detail เท่านั้น จึงต้องเข้าไปดึงรายละเอียดทุกอันมา
     # เช็ค is_it_job() จริงๆ ก่อน จะกรองจาก title ในหน้า list เฉยๆ ไม่ได้
     posted_count = 0
+    it_titles_found = []  # เก็บไว้ส่งสรุปประจำวันตอนจบ ไม่ว่าจะโพสสำเร็จหรือไม่ก็ตาม
     for candidate in new_candidates:
         if posted_count >= MAX_POSTS_PER_RUN:
             print(f"ครบโควตา {MAX_POSTS_PER_RUN} โพส/รอบแล้ว หยุดที่นี่ก่อน (ที่เหลือจะโพสรอบถัดไป)")
@@ -85,6 +86,7 @@ def main() -> None:
             }
 
         print(f"พบประกาศสาย IT: {job['title']}")
+        it_titles_found.append(job["title"])
         try:
             message = write_post(job)
             image_bytes = generate_job_image(job)
@@ -106,6 +108,17 @@ def main() -> None:
             notify_error(job, str(e))
 
     print(f"\nเสร็จสิ้น: โพสไปทั้งหมด {posted_count} รายการ")
+
+    # สรุปผลส่งเข้า Discord ทุกครั้งที่รันจบ ไม่ว่าจะเจอ/โพสสาย IT ใหม่หรือไม่ — เดิมส่งเข้า
+    # Discord แค่ตอนเจอประกาศ IT ใหม่เท่านั้น ทำให้แยกไม่ออกว่า "เงียบเพราะไม่มีของใหม่" หรือ
+    # "เงียบเพราะระบบพัง" ต้องมาไล่เช็ค GitHub Actions log เอง
+    send_daily_summary({
+        "total_jobs": len(all_jobs),
+        "open_jobs": len(open_jobs),
+        "new_candidates": len(new_candidates),
+        "it_titles": it_titles_found,
+        "posted": posted_count,
+    })
 
 
 if __name__ == "__main__":

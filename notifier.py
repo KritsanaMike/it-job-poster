@@ -107,6 +107,42 @@ def notify_error(job: dict, error: str) -> None:
         print(f"  ⚠ แจ้งเตือน error เข้า Discord ไม่สำเร็จด้วย: {notify_err}")
 
 
+def send_daily_summary(summary: dict) -> None:
+    """
+    สรุปผลการสแกนประจำวันส่งเข้า Discord ทุกครั้งที่รันจบ ไม่ว่าจะเจอประกาศสาย IT ใหม่หรือไม่
+
+    เดิมระบบส่งข้อความเข้า Discord แค่ตอนเจอประกาศสาย IT ใหม่เท่านั้น ทำให้วันที่ไม่มีของใหม่
+    (ซึ่งเกิดขึ้นบ่อย เพราะเว็บต้นทางไม่ได้มีประกาศ IT ใหม่ทุกวัน) กับวันที่ระบบพังจริงๆ
+    "เงียบ" เหมือนกันทุกประการ แยกไม่ออกโดยไม่เปิด GitHub Actions log เอง สรุปนี้ทำให้รู้ทันที
+    ทุกวันว่า bot ยังทำงานอยู่จริง ไม่ต้องเดา
+
+    เป็น best-effort เท่านั้น: error ตอนส่งสรุปไม่ทำให้ main.py ทั้งรอบ crash
+    """
+    lines = [
+        "📋 **สรุปผลการสแกนวันนี้**",
+        f"พบประกาศทั้งหมด {summary['total_jobs']} รายการ | "
+        f"เปิดรับสมัคร {summary['open_jobs']} รายการ | "
+        f"ยังไม่เคยเห็น {summary['new_candidates']} รายการ",
+    ]
+
+    it_titles = summary.get("it_titles", [])
+    if it_titles:
+        posted = summary.get("posted", 0)
+        lines.append(
+            f"พบสาย IT ใหม่ {len(it_titles)} รายการ — โพสสำเร็จ {posted}, "
+            f"ข้าม/ไม่ได้ยืนยัน {len(it_titles) - posted}:"
+        )
+        for title in it_titles:
+            lines.append(f"  • {title}")
+    else:
+        lines.append("ไม่มีประกาศสายไอทีใหม่วันนี้")
+
+    try:
+        _send_message("\n".join(lines))
+    except Exception as e:
+        print(f"  ⚠ ส่งสรุปประจำวันเข้า Discord ไม่สำเร็จ: {e}")
+
+
 def request_confirmation(
     job: dict,
     message: str,
