@@ -54,16 +54,17 @@ def _discord_request(method: str, url: str, **kwargs) -> requests.Response:
     return resp
 
 
-def _send_message(content: str, image_bytes: bytes) -> str:
-    """ส่งข้อความ+ภาพไปที่ Discord channel คืนค่า message_id"""
+def _send_message(content: str, image_bytes: bytes | None = None) -> str:
+    """ส่งข้อความไปที่ Discord channel คืนค่า message_id — แนบภาพด้วยถ้ามี (image_bytes ไม่ใช่ None)"""
     if not DISCORD_CHANNEL_ID:
         raise RuntimeError("ต้องตั้งค่า environment variable DISCORD_CHANNEL_ID")
 
+    files = {"files[0]": ("infographic.png", image_bytes, "image/png")} if image_bytes is not None else None
     resp = _discord_request(
         "post",
         f"{API_BASE}/channels/{DISCORD_CHANNEL_ID}/messages",
         data={"content": content},
-        files={"files[0]": ("infographic.png", image_bytes, "image/png")},
+        files=files,
         timeout=30,
     )
     return resp.json()["id"]
@@ -88,6 +89,22 @@ def _has_human_reaction(message_id: str, emoji: str) -> bool:
     )
     users = resp.json()
     return any(not user.get("bot", False) for user in users)
+
+
+def notify_error(job: dict, error: str) -> None:
+    """
+    แจ้งเตือนเข้า Discord เมื่อประกาศสาย IT ที่เจอแล้วแต่โพสไม่สำเร็จ (เช่น Gemini โควตาหมด,
+    Facebook token หมดอายุ, Discord เอง error) — เดิม error พวกนี้แค่ print ลง GitHub Actions
+    log เฉยๆ ซึ่งไม่มีใครเปิดดูทุกวัน ทำให้ปัญหาที่เกิดซ้ำทุกวันไม่มีใครรู้เลยจนกว่าจะมาไล่เช็ค log
+    เอง จึงเพิ่มการแจ้งเตือนเข้า Discord ช่องเดียวกับที่รอ confirm ปกติ ให้เห็นทันทีว่ามีอะไรพัง
+
+    เป็น best-effort เท่านั้น: ถ้าแจ้งเตือนเองก็ error อีก (เช่น Discord token หมดอายุไปด้วย)
+    จะไม่ raise ซ้ำ แค่ print เป็น fallback สุดท้าย ไม่ให้ error ตอนแจ้งเตือนไปบัง error ตัวจริง
+    """
+    try:
+        _send_message(f"⚠️ **โพสไม่สำเร็จ** — {job.get('title', '')}\n```{error}```")
+    except Exception as notify_err:
+        print(f"  ⚠ แจ้งเตือน error เข้า Discord ไม่สำเร็จด้วย: {notify_err}")
 
 
 def request_confirmation(

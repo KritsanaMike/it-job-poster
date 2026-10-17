@@ -19,7 +19,7 @@ load_dotenv()
 from database import get_client, is_already_posted, mark_as_posted
 from filter import is_it_job_detail, is_open, split_it_positions
 from image_gen import generate_job_image
-from notifier import request_confirmation
+from notifier import notify_error, request_confirmation
 from publisher import post_to_facebook
 from scraper import REQUEST_DELAY_SECONDS, get_job_detail, get_job_links
 from writer import write_post
@@ -100,6 +100,10 @@ def main() -> None:
             print(f"  ✅ โพสสำเร็จ: {job['title']}")
         except Exception as e:
             print(f"  ⚠ โพสไม่สำเร็จ ({link}): {e}")
+            # เดิม error ตรงนี้แค่ print ลง GitHub Actions log เฉยๆ ซึ่งไม่มีใครเปิดดูทุกวัน
+            # ทำให้ปัญหาที่เกิดซ้ำทุกวัน (เช่น token หมดอายุ, โควตาหมด) ไม่มีใครรู้เลยจนกว่า
+            # จะมาไล่เช็ค log เอง จึงแจ้งเตือนเข้า Discord ช่องเดียวกับที่รอ confirm ปกติด้วย
+            notify_error(job, str(e))
 
     print(f"\nเสร็จสิ้น: โพสไปทั้งหมด {posted_count} รายการ")
 
