@@ -4,11 +4,18 @@ writer.py
 """
 
 import os
+import time
 
 from google import genai
+from google.genai import errors as genai_errors
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 MODEL_NAME = "gemini-3.6-flash"
+
+# Gemini ตอบ 503 (โมเดลคนใช้เยอะ) / 429 (rate limit) เป็นพักๆ ซึ่งปกติหายเองในไม่กี่นาที
+# เดิมเรียกครั้งเดียวแล้วพังเลย ทำให้พลาดโพสประกาศ IT ทั้งที่รออีกนิดก็ได้ จึงลองใหม่แบบรอนานขึ้นเรื่อยๆ
+RETRYABLE_STATUS_CODES = {429, 500, 503, 504}
+RETRY_WAIT_SECONDS = [10, 30, 60, 120]  # รอก่อนลองครั้งที่ 2, 3, 4, 5
 
 _client = None
 
@@ -71,6 +78,21 @@ def _get_client() -> genai.Client:
     return _client
 
 
+def _generate_with_retry(client: genai.Client, prompt: str):
+    """เรียก Gemini โดยลองใหม่เมื่อเจอ error ชั่วคราว (503/429/5xx) — error อื่นโยนต่อทันที"""
+    for attempt, wait in enumerate([0] + RETRY_WAIT_SECONDS):
+        if wait:
+            print(f"  ⏳ Gemini ไม่ว่าง รอ {wait} วิ แล้วลองใหม่ (ครั้งที่ {attempt + 1}) ...")
+            time.sleep(wait)
+        try:
+            return client.models.generate_content(model=MODEL_NAME, contents=prompt)
+        except genai_errors.APIError as e:
+            code = getattr(e, "code", None)
+            if code not in RETRYABLE_STATUS_CODES or attempt == len(RETRY_WAIT_SECONDS):
+                raise
+            print(f"  ⚠ Gemini error {code}: {getattr(e, 'message', e)}")
+
+
 def write_post(job: dict) -> str:
     """
     สร้างข้อความโพส Facebook จากข้อมูลประกาศงาน (dict จาก scraper.get_job_detail)
@@ -102,7 +124,7 @@ def write_post(job: dict) -> str:
         required_hashtag=REQUIRED_HASHTAG,
     )
 
-    response = client.models.generate_content(model=MODEL_NAME, contents=prompt)
+    response = _generate_with_retry(client, prompt)
     text = response.text.strip()
 
     # การันตีว่าแฮชแท็กประจำเพจต้องอยู่ในโพสเสมอ เผื่อ AI ลืมใส่ (ไม่พึ่งพา prompt อย่างเดียว)
