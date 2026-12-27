@@ -17,12 +17,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 IMAGE_WIDTH = 1080
 
-PAGE_BG = (247, 249, 252)
-PRIMARY = (13, 71, 161)  # น้ำเงินเข้ม
-PRIMARY_DARK = (9, 50, 115)
+PAGE_BG = (252, 248, 247)
+PRIMARY = (198, 40, 40)  # แดงสด (ไล่ไปหา PRIMARY_DARK)
+PRIMARY_DARK = (120, 14, 20)  # แดงเลือดหมูเข้ม
 ACCENT = (245, 166, 35)  # เหลืองทอง
 CARD_BG = (255, 255, 255)
-CARD_BORDER = (225, 230, 238)
+CARD_BORDER = (238, 226, 224)
 TEXT_DARK = (30, 41, 59)
 TEXT_MUTED = (100, 116, 139)
 TEXT_ON_PRIMARY = (255, 255, 255)
